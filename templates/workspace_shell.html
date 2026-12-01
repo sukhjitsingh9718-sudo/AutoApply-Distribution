@@ -1,0 +1,22 @@
+<div id="product-shell" class="hidden">
+  <aside class="sidebar" aria-label="Workspace navigation">
+    <a class="brand" href="/#dashboard"><span class="brand-mark">A<span></span></span><span class="nav-label">AutoApply<span class="brand-caption">YOUR NEXT CHAPTER</span></span></a>
+    <p class="nav-caption nav-label">WORKSPACE</p>
+    <nav id="workspace-nav" aria-label="Primary">
+      {% for key, title, icon in [('dashboard','Overview','grid'),('discover','Discover Jobs','search'),('shortlist','Shortlisted Jobs','bookmark'),('review','Review Queue','check'),('studio','CV Studio','file'),('applications','Applications','briefcase'),('analytics','Analytics','chart'),('automation','Automation','clock'),('profile','Personal Profile','user'),('settings','Settings','settings')] %}
+      <a href="#{{ key }}" data-workspace="{{ key }}" title="{{ title }}"><svg aria-hidden="true"><use href="/static/icons.svg#{{ icon }}"></use></svg><span class="nav-label">{{ title }}</span>{% if key == 'review' %}<span class="nav-count nav-label" id="review-nav-count"></span>{% endif %}</a>
+      {% endfor %}
+    </nav>
+    <div class="sidebar-bottom"><div class="local-note nav-label"><span class="live-dot"></span> Private. Local. In your control.<small>Applications always need your approval.</small></div><button id="collapse-sidebar" class="quiet-button" aria-label="Collapse sidebar" aria-expanded="true"><svg aria-hidden="true"><use href="/static/icons.svg#panel"></use></svg><span class="nav-label">Collapse sidebar</span></button></div>
+  </aside>
+  <header class="topbar">
+    <button id="mobile-navigation" class="icon-button" aria-label="Open navigation" aria-expanded="false"><svg aria-hidden="true"><use href="/static/icons.svg#menu"></use></svg></button>
+    <div class="breadcrumb">Workspace <span>/</span> <strong id="current-page-title">Overview</strong></div>
+    <form id="global-search-form" role="search"><svg aria-hidden="true"><use href="/static/icons.svg#search"></use></svg><input id="global-search" aria-label="Search jobs and applications" placeholder="Search opportunities…"><kbd>/</kbd></form>
+    <div class="topbar-actions"><span class="status-pill" id="global-automation">Checking automation</span><span class="status-pill" id="global-ai">Checking local AI</span><button id="theme-toggle" class="icon-button" aria-label="Switch to dark theme" title="Switch theme"><svg aria-hidden="true"><use href="/static/icons.svg#moon"></use></svg></button><button id="notifications-button" class="icon-button" aria-label="Show action-required notifications"><svg aria-hidden="true"><use href="/static/icons.svg#bell"></use></svg></button><button id="global-stop" class="stop-button" title="Stop local work and disable schedules"><svg aria-hidden="true"><use href="/static/icons.svg#stop"></use></svg><span>Stop</span></button><a class="avatar" href="#profile" aria-label="Open personal profile">Me</a></div>
+  </header>
+  <main id="workspace-content" tabindex="-1"><div class="loading-state" role="status">Loading your workspace…</div></main>
+  <div id="workspace-notifications" class="notification-popover hidden" role="region" aria-label="Action required"></div>
+  <div id="workspace-toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <dialog id="workspace-dialog" aria-labelledby="workspace-dialog-title"><header><h2 id="workspace-dialog-title"></h2><button id="close-workspace-dialog" class="icon-button" aria-label="Close dialog">×</button></header><div id="workspace-dialog-body"></div></dialog>
+</div>

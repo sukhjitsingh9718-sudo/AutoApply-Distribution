@@ -1,0 +1,32 @@
+name: Windows MSI candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event.repository.private
+    runs-on: windows-2025
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - run: python release/build_archives.py runner-source --source-only
+      - name: Build and verify on the disposable runner
+        shell: pwsh
+        run: |
+          Expand-Archive runner-source/AutoApply-Source.zip runner-source/extracted
+          $env:AUTOAPPLY_DISPOSABLE_RUNNER = '1'
+          & runner-source/extracted/AutoApply/release/build_runner.ps1
+      - name: Retain the verified runner candidate privately
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: unsigned-runner-tested-msi
+          path: runner-evidence/
+          if-no-files-found: error
+          retention-days: 7

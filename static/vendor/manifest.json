@@ -1,0 +1,20 @@
+[
+  {
+    "package": "socket.io-client",
+    "version": "4.8.4",
+    "source": "https://registry.npmjs.org/socket.io-client/-/socket.io-client-4.8.4.tgz",
+    "package_integrity": "sha512-7wjKAvVXYOJsbmUgkWbnhPD4bFpkqrUR0++XOjpGFmqDqsqV1CI93VTraeExLxpjxEqrWgFoSRZu1ihjLWfkAA==",
+    "asset": "socket.io/socket.io.min.js",
+    "sha256": "d5d79a35039e860b32bdef4795528b05c2f788d4b2d9dacc913120e2878f7b3f",
+    "license": "MIT"
+  },
+  {
+    "package": "chart.js",
+    "version": "4.6.2",
+    "source": "https://registry.npmjs.org/chart.js/-/chart.js-4.6.2.tgz",
+    "package_integrity": "sha512-xachB+pPHjp0syJi7llUBA1w3kMYl6NF3o7eVrvjnWCT+IB2zMaF2pX5UYDiwbbfsioFEIRnAjreNOMsGj5TIA==",
+    "asset": "chart/chart.umd.js",
+    "sha256": "6dfb08548aaa3dd2792d8614d087f2f9c69be841b2e21127ccf400f9c66e9619",
+    "license": "MIT"
+  }
+]

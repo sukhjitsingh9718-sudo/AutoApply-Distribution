@@ -1,0 +1,19 @@
+services:
+  autoapply:
+    build:
+      context: .
+      dockerfile: release/Dockerfile
+    # Keep the application's existing loopback-client and origin checks intact.
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    environment:
+      AUTOAPPLY_PORT: "${AUTOAPPLY_PORT:-5000}"
+    volumes:
+      - autoapply-profile:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os; from urllib.request import urlopen; urlopen('http://127.0.0.1:'+os.environ['AUTOAPPLY_PORT']+'/api/health', timeout=3).close()"]
+    mem_limit: "${AUTOAPPLY_MEMORY_LIMIT:-2g}"
+    cpus: "${AUTOAPPLY_CPU_LIMIT:-2.0}"
+volumes:
+  autoapply-profile:

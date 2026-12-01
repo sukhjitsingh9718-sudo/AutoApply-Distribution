@@ -1,0 +1,33 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="AutoApply" Manufacturer="AutoApply" Version="$(var.AppVersion)"
+           UpgradeCode="9D034DE0-2E78-4406-90B1-DB53C8549717" Scope="perUser">
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer AutoApply version is installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="low" />
+    <Property Id="LEGACYINSTALL">
+      <RegistrySearch Id="LegacyAutoApply" Root="HKCU" Key="Software\AutoApply\Installer" Name="Path" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR NOT LEGACYINSTALL"
+            Message="An older AutoApply installer is registered. Back up your profile and remove that installation before using this package." />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="LocalPrograms" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="AutoApply" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+    <Feature Id="AutoApplyProgram">
+      <ComponentGroupRef Id="ProgramFiles" />
+      <ComponentRef Id="Shortcuts" />
+    </Feature>
+  </Package>
+  <Fragment>
+    <Component Id="Shortcuts" Guid="5244EC8B-9CED-4CA6-A0C5-E56B80347109" Directory="INSTALLFOLDER">
+      <Shortcut Id="StartAutoApply" Directory="ProgramMenuFolder" Name="AutoApply"
+                Target="[INSTALLFOLDER]AutoApply.exe" WorkingDirectory="INSTALLFOLDER" />
+      <Shortcut Id="DesktopAutoApply" Directory="DesktopFolder" Name="AutoApply"
+                Target="[INSTALLFOLDER]AutoApply.exe" WorkingDirectory="INSTALLFOLDER" />
+      <RegistryValue Root="HKCU" Key="Software\AutoApply\Msi" Name="Shortcuts"
+                     Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+  </Fragment>
+</Wix>
