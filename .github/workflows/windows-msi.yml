@@ -30,3 +30,12 @@ jobs:
           path: runner-evidence/
           if-no-files-found: error
           retention-days: 7
+
+      - name: Retain sanitized lifecycle diagnostics after failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sanitized-msi-diagnostics
+          path: runner-diagnostics/
+          if-no-files-found: ignore
+          retention-days: 3

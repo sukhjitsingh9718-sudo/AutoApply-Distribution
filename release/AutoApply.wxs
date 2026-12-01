@@ -3,6 +3,10 @@
            UpgradeCode="9D034DE0-2E78-4406-90B1-DB53C8549717" Scope="perUser">
     <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer AutoApply version is installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="low" />
+    <Property Id="INSTALLFOLDER" Secure="yes">
+      <RegistrySearch Id="RememberAutoApplyFolder" Root="HKCU" Key="Software\AutoApply\Msi"
+                      Name="InstallFolder" Type="raw" />
+    </Property>
     <Property Id="LEGACYINSTALL">
       <RegistrySearch Id="LegacyAutoApply" Root="HKCU" Key="Software\AutoApply\Installer" Name="Path" Type="raw" />
     </Property>
@@ -26,6 +30,8 @@
                 Target="[INSTALLFOLDER]AutoApply.exe" WorkingDirectory="INSTALLFOLDER" />
       <Shortcut Id="DesktopAutoApply" Directory="DesktopFolder" Name="AutoApply"
                 Target="[INSTALLFOLDER]AutoApply.exe" WorkingDirectory="INSTALLFOLDER" />
+      <RegistryValue Root="HKCU" Key="Software\AutoApply\Msi" Name="InstallFolder"
+                     Type="string" Value="[INSTALLFOLDER]" />
       <RegistryValue Root="HKCU" Key="Software\AutoApply\Msi" Name="Shortcuts"
                      Type="integer" Value="1" KeyPath="yes" />
     </Component>

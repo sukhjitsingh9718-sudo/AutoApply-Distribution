@@ -28,7 +28,6 @@ a = Analysis(
         # Gevent + SocketIO
         "gevent",
         "gevent.monkey",
-        "gevent._ssl3",
         "geventwebsocket",
         "engineio.async_drivers.gevent",
         # Flask + extensions

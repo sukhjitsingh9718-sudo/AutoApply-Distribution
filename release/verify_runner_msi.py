@@ -11,8 +11,15 @@ import sys
 import time
 
 import requests
+import re
+import uuid
 
-msi = ctypes.WinDLL("msi")
+if __package__:
+    from .build_windows_msi import COMPONENT_NAMESPACE
+else:
+    from build_windows_msi import COMPONENT_NAMESPACE
+
+msi = ctypes.WinDLL("msi") if os.name == "nt" else None
 UINT = wintypes.UINT
 TEXT = wintypes.LPCWSTR
 HANDLE = ctypes.POINTER(UINT)
@@ -26,21 +33,22 @@ def api(name, result, *args):
 
 
 def checked(code):
+    if code in {1641, 3010}:
+        raise RuntimeError(f"Windows Installer requires a reboot ({code}); lifecycle verification cannot continue")
     if code != 0:
         raise RuntimeError(f"Windows Installer returned {code}")
 
 
-def product_code(package):
+def package_value(package, query, field=1):
     database, view, record = UINT(), UINT(), UINT()
     try:
         checked(api("MsiOpenDatabaseW", UINT, TEXT, ctypes.c_void_p, HANDLE)(str(package), None, ctypes.byref(database)))
-        query = "SELECT `Value` FROM `Property` WHERE `Property` = 'ProductCode'"
         checked(api("MsiDatabaseOpenViewW", UINT, UINT, TEXT, HANDLE)(database, query, ctypes.byref(view)))
         checked(api("MsiViewExecute", UINT, UINT, UINT)(view, 0))
         checked(api("MsiViewFetch", UINT, UINT, HANDLE)(view, ctypes.byref(record)))
-        buffer = ctypes.create_unicode_buffer(64)
+        buffer = ctypes.create_unicode_buffer(1024)
         size = UINT(len(buffer))
-        checked(api("MsiRecordGetStringW", UINT, UINT, UINT, wintypes.LPWSTR, HANDLE)(record, 1, buffer, ctypes.byref(size)))
+        checked(api("MsiRecordGetStringW", UINT, UINT, UINT, wintypes.LPWSTR, HANDLE)(record, field, buffer, ctypes.byref(size)))
         return buffer.value
     finally:
         for handle in (record, view, database):
@@ -48,12 +56,73 @@ def product_code(package):
                 msi.MsiCloseHandle(handle)
 
 
+def product_property(package, name):
+    return package_value(package, f"SELECT `Value` FROM `Property` WHERE `Property` = '{name}'")
+
+
+def executable_layout(package):
+    file_id = "F" + uuid.uuid5(COMPONENT_NAMESPACE, "autoapply.exe").hex
+    component = package_value(package, f"SELECT `Component_` FROM `File` WHERE `File` = '{file_id}'")
+    query = f"SELECT `ComponentId`, `Directory_`, `KeyPath` FROM `Component` WHERE `Component` = '{component}'"
+    return tuple(package_value(package, query, field) for field in (1, 2, 3))
+
+
+def enable_log(path):
+    # All standard installer messages plus verbose and extra debug, flushed per line.
+    checked(api("MsiEnableLogW", UINT, UINT, TEXT, UINT)(0x3FFF, str(path), 2))
+
+
+def diagnostics(raw, output):
+    output.mkdir(exist_ok=True, parents=True)
+    for path in raw.glob("*.log"):
+        data = path.read_bytes()
+        encoding = "utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8"
+        # Retain only structured fields; raw property values, paths and free text stay on the runner.
+        lines = []
+        for row in data.decode(encoding, errors="replace").splitlines():
+            match = re.search(r"Action (start|ended) [0-9:]+: ([A-Za-z0-9_]+)\.(?: Return value ([0-9]+)\.)?", row)
+            if match:
+                lines.append(" ".join(value for value in match.groups() if value))
+            match = re.search(r"MainEngineThread is returning ([0-9]+)", row)
+            if match:
+                lines.append("exit " + match[1])
+        (output / path.name).write_text("\n".join(lines)+"\n", encoding="utf-8")
+
+
+def require_executable(destination, stage, expected=None):
+    executable = destination / "AutoApply.exe"
+    if not executable.is_file():
+        raise AssertionError(f"{stage}: AutoApply.exe missing from expected installation directory {destination}")
+    actual = digest(executable)
+    if expected is not None and actual != expected:
+        raise AssertionError(f"{stage}: AutoApply.exe checksum differs from the baseline")
+    return actual
+
+
+def check_install_location(destination, stage):
+    import winreg
+
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\AutoApply\Msi") as key:
+        installed, _ = winreg.QueryValueEx(key, "InstallFolder")
+    if Path(installed).resolve() != destination.resolve():
+        raise AssertionError(f"{stage}: Windows Installer recorded a different installation directory")
+
+
+def check_rollback(previous_state, current_state, destination, expected):
+    if previous_state != 5 or current_state == 5:
+        raise AssertionError("rollback did not restore the previous product registration")
+    require_executable(destination, "rollback", expected)
+
+
 def state(code):
     return api("MsiQueryProductStateW", ctypes.c_int, TEXT)(code)
 
 
-def install(package, destination):
-    checked(api("MsiInstallProductW", UINT, TEXT, TEXT)(str(package), f'INSTALLFOLDER="{destination}" REBOOT=ReallySuppress'))
+def install(package, destination, repair=False):
+    properties = f'INSTALLFOLDER="{destination}" REBOOT=ReallySuppress'
+    if repair:
+        properties += " REINSTALL=ALL REINSTALLMODE=amus"
+    checked(api("MsiInstallProductW", UINT, TEXT, TEXT)(str(package), properties))
 
 
 def remove(code):
@@ -63,15 +132,17 @@ def remove(code):
         ))
 
 
-def rollback_upgrade(candidate, destination, previous, current):
+def rollback_upgrade(candidate, destination, log, expected):
     transaction, owner = UINT(), wintypes.HANDLE()
     checked(api("MsiBeginTransactionW", UINT, TEXT, UINT, HANDLE, ctypes.POINTER(wintypes.HANDLE))(
         "AutoApply runner rollback", 0, ctypes.byref(transaction), ctypes.byref(owner)
     ))
     try:
         install(candidate, destination)
+        require_executable(destination, "upgrade inside transaction", expected)
     finally:
         try:
+            enable_log(log)
             checked(api("MsiEndTransaction", UINT, UINT)(0))
         finally:
             msi.MsiCloseHandle(transaction)
@@ -79,7 +150,6 @@ def rollback_upgrade(candidate, destination, previous, current):
                 close = ctypes.windll.kernel32.CloseHandle
                 close.argtypes = [wintypes.HANDLE]
                 close(owner)
-    assert state(previous) == 5 and state(current) != 5
 
 
 def digest(path):
@@ -175,22 +245,40 @@ def main():
     root.mkdir()
     destination = root / "installed"
     executable = destination / "AutoApply.exe"
-    previous, current = product_code(baseline), product_code(candidate)
+    raw = root / "msi-logs"
+    raw.mkdir()
+    output = report.parent.parent / "runner-diagnostics"
+    previous, current = (product_property(package, "ProductCode") for package in (baseline, candidate))
+    assert product_property(baseline, "UpgradeCode") == product_property(candidate, "UpgradeCode")
+    assert product_property(baseline, "ProductVersion") != product_property(candidate, "ProductVersion")
+    left, right = (executable_layout(package) for package in (baseline, candidate))
+    assert left == right and left[0] and left[1] == "INSTALLFOLDER" and left[2]
+    print(f"MSI products {previous} and {current}; executable GUID {left[0]}, directory {left[1]}, key path {left[2]}")
     assert previous != current and state(previous) != 5 and state(current) != 5
     msi.MsiSetInternalUI(2, None)
     try:
+        enable_log(raw / "install.log")
         install(baseline, destination)
-        original = digest(executable)
+        check_install_location(destination, "initial install")
+        original = require_executable(destination, "initial install")
         executable.unlink()
-        checked(api("MsiReinstallProductW", UINT, TEXT, UINT)(previous, 0x2 | 0x80 | 0x100))
-        assert digest(executable) == original
+        enable_log(raw / "repair.log")
+        install(baseline, destination, repair=True)
+        check_install_location(destination, "repair")
+        require_executable(destination, "repair", original)
         with running(executable, root / "profile-one") as (session, base, profile, token):
             create_candidate(session, base, 1)
         database = profile / "autoapply.db"
         before = digest(database)
-        rollback_upgrade(candidate, destination, previous, current)
-        assert digest(executable) == original and digest(database) == before
+        enable_log(raw / "transaction-upgrade.log")
+        rollback_upgrade(candidate, destination, raw / "rollback.log", original)
+        check_rollback(state(previous), state(current), destination, original)
+        check_install_location(destination, "rollback")
+        assert digest(database) == before
+        enable_log(raw / "upgrade.log")
         install(candidate, destination)
+        check_install_location(destination, "committed upgrade")
+        require_executable(destination, "committed upgrade", original)
         assert state(previous) != 5 and state(current) == 5 and digest(database) == before
         with running(executable, root / "profile-one") as (one, base_one, _, token_one):
             assert token_one == token
@@ -201,11 +289,17 @@ def main():
                 assert two.get(base_one + "/api/config", timeout=8).status_code == 401
                 create_candidate(two, base_two, 2)
         retained = digest(database)
+        enable_log(raw / "uninstall.log")
         remove(current)
         assert not executable.exists() and state(current) != 5 and digest(database) == retained
     finally:
-        remove(current)
-        remove(previous)
+        try:
+            enable_log(raw / "cleanup-candidate.log")
+            remove(current)
+            enable_log(raw / "cleanup-baseline.log")
+            remove(previous)
+        finally:
+            diagnostics(raw, output)
     report.write_text(json.dumps({
         "scope": "Windows hosted runner only", "repair": "missing file restored",
         "upgrade": "distinct MSI versions with same runtime", "rollback": "native transaction abort",
