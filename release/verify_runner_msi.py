@@ -119,7 +119,9 @@ def state(code):
 
 
 def install(package, destination, repair=False):
-    properties = f'INSTALLFOLDER="{destination}" REBOOT=ReallySuppress'
+    properties = "REBOOT=ReallySuppress"
+    if destination is not None:
+        properties = f'INSTALLFOLDER="{destination}" {properties}'
     if repair:
         properties += " REINSTALL=ALL REINSTALLMODE=amus"
     checked(api("MsiInstallProductW", UINT, TEXT, TEXT)(str(package), properties))
@@ -243,7 +245,8 @@ def main():
         raise RuntimeError("Use an authorized disposable Windows runner")
     baseline, candidate, root, report = map(lambda value: Path(value).resolve(), sys.argv[1:])
     root.mkdir()
-    destination = root / "installed"
+    destination = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "AutoApply"
+    assert not destination.exists(), "The runner default installation directory is occupied"
     executable = destination / "AutoApply.exe"
     raw = root / "msi-logs"
     raw.mkdir()
@@ -257,8 +260,21 @@ def main():
     assert previous != current and state(previous) != 5 and state(current) != 5
     msi.MsiSetInternalUI(2, None)
     try:
+        rejected = root / ("unsupported-destination-" + "x" * 115)
+        invalid_log = raw / "reject-path.log"
+        enable_log(invalid_log)
+        try:
+            install(baseline, rejected)
+        except RuntimeError as exc:
+            assert str(exc) == "Windows Installer returned 1603"
+        else:
+            raise AssertionError("Installer accepted an unsupported destination")
+        raw_result = invalid_log.read_bytes()
+        message = "AutoApply setup requires the default per-user installation folder"
+        assert message.encode() in raw_result or message.encode("utf-16le") in raw_result
+        assert not rejected.exists() and not destination.exists() and state(previous) != 5
         enable_log(raw / "install.log")
-        install(baseline, destination)
+        install(baseline, None)
         check_install_location(destination, "initial install")
         original = require_executable(destination, "initial install")
         executable.unlink()
@@ -301,7 +317,7 @@ def main():
         finally:
             diagnostics(raw, output)
     report.write_text(json.dumps({
-        "scope": "Windows hosted runner only", "repair": "missing file restored",
+        "scope": "Windows hosted runner only", "unsupported_install_path_rejected": True, "repair": "missing file restored",
         "upgrade": "distinct MSI versions with same runtime", "rollback": "native transaction abort",
         "uninstall": "program removed and synthetic database retained", "synthetic_profiles": 2,
         "deterministic_pdf_docx": True, "clean_recipient_smart_app_control": "not certified",

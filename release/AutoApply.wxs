@@ -12,6 +12,14 @@
     </Property>
     <Launch Condition="Installed OR NOT LEGACYINSTALL"
             Message="An older AutoApply installer is registered. Back up your profile and remove that installation before using this package." />
+    <SetProperty Id="EXPECTEDINSTALLFOLDER" Value="[LocalAppDataFolder]Programs\AutoApply\"
+                 After="InstallValidate" Sequence="execute" />
+    <CustomAction Id="RejectUnsupportedInstallFolder"
+                  Error="AutoApply setup requires the default per-user installation folder under Local AppData\Programs\AutoApply. Remove the custom installation path and try again." />
+    <InstallExecuteSequence>
+      <Custom Action="RejectUnsupportedInstallFolder" After="SetEXPECTEDINSTALLFOLDER"
+              Condition='NOT (REMOVE ~= "ALL") AND NOT (INSTALLFOLDER ~= EXPECTEDINSTALLFOLDER)' />
+    </InstallExecuteSequence>
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="LocalPrograms" Name="Programs">
         <Directory Id="INSTALLFOLDER" Name="AutoApply" />

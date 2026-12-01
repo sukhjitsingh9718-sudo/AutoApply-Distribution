@@ -57,3 +57,10 @@ def test_failure_artifact_excludes_raw_paths_and_properties(tmp_path):
     assert (output / "repair.log").read_text().splitlines() == [
         "start InstallFiles", "ended InstallFiles 3", "exit 1603"
     ]
+
+
+def test_default_install_does_not_override_windows_folder(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(verifier, "api", lambda *args: lambda *values: calls.append(values) or 0)
+    verifier.install(tmp_path / "baseline.msi", None)
+    assert calls == [(str(tmp_path / "baseline.msi"), "REBOOT=ReallySuppress")]
